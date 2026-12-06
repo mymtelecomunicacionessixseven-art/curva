@@ -158,6 +158,9 @@ details li{margin:4px 0}
     <h2 style="margin-top:16px">Detalle por distrito</h2>
     <div class="ctrl"><label for="sMesDist">Mes</label><select id="sMesDist" data-mes></select></div>
     <div class="tw"><table id="tDist"></table></div>
+    <h2 style="margin-top:20px">Tiempo promedio por instalación por distrito</h2>
+    <p class="sub">Desde que el técnico marca «EN DOMICILIO» hasta que marca «COMPLETO» en el aplicativo, en el mes elegido arriba. Entre paréntesis, cuántas instalaciones se pudieron medir; con menos de 5 el promedio es poco confiable (barra clara). La línea es el promedio general.</p>
+    <div class="chart" id="gTiempo"></div>
   </section>
 
   <section id="tecnicos" class="card">
@@ -192,6 +195,7 @@ details li{margin:4px 0}
       <li><b>Fuente:</b> órdenes de la Torre MyM desde el 11 de agosto de 2026 hasta la fecha de corte. Cada orden cuenta en el mes y la semana de su fecha actual en la Torre (si se reprogramó, donde quedó) y para el técnico que la tiene asignada hoy.</li>
       <li><b>Instalación:</b> INSTALACION o INSTALACION+OTT. <b>Avería:</b> AVERIA, AVERIA INFANCIA o AVERIA RECABLEADO. Traslados, rutinas y cambios de equipo no entran.</li>
       <li><b>Reportada:</b> estado actual REPORTADO (no se pudo ejecutar). Si luego se completó, cuenta como completa. <b>Pendientes:</b> órdenes aún abiertas; en el mes en curso incluye las ya agendadas.</li>
+      <li><b>Tiempo promedio por instalación:</b> minutos entre el último «EN DOMICILIO» y el «COMPLETO» que marca el técnico en el aplicativo, en instalaciones completas. Solo se mide si ambos son del mismo día y duran entre 10 min y 10 h; las que no tienen esas marcas no entran (columna «Inst. medidas»). No incluye el traslado.</li>
       <li><b>Efectividad:</b> completas ÷ (completas + reportadas + retiradas/anuladas). No cuenta pendientes.</li>
       <li><b>Inst. por día:</b> instalaciones completas ÷ días en que hubo al menos un cierre (por técnico: días en que ese técnico cerró alguna orden).</li>
       <li><b>Averías de infancia:</b> órdenes registradas como AVERIA INFANCIA. En la vista por técnico son las que atendió, no las que causó. <b>Averías por 100 inst.:</b> averías ÷ instalaciones completas × 100.</li>
@@ -236,6 +240,19 @@ const n = v => v == null ? '—' : d3.format(',')(v);
 const p = v => v == null ? '—' : d3.format('.1f')(v) + ' %';
 const f1 = v => v == null ? '—' : d3.format('.1f')(v);
 const pct = (a, b) => b ? Math.round(a / b * 1000) / 10 : null;
+const fT = v => { if (v == null) return '—'; const m = Math.round(v); return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min' : m + ' min'; };
+// Tiempo de instalación: suma minutos y medidas de las filas de D.tiempos que pasan el filtro, agrupadas por claveDe
+function tiempos(filtro, claveDe = () => 'T') {
+  const g = new Map();
+  for (const r of D.tiempos) {
+    if (!filtro(r)) continue;
+    const k = claveDe(r), o = g.get(k) || { medidas: 0, minutos: 0 };
+    o.medidas += +r.medidas; o.minutos += +r.minutos; g.set(k, o);
+  }
+  g.forEach(o => o.prom = o.medidas ? o.minutos / o.medidas : null);
+  return g;
+}
+const tiempoDe = (g, k) => g.get(k) || { medidas: 0, minutos: 0, prom: null };
 const CSS = k => getComputedStyle(document.documentElement).getPropertyValue(k).trim();
 const C = { s1: 'var(--s1)', s2: 'var(--s2)', s3: 'var(--s3)', s4: 'var(--s4)', s5: 'var(--s5)' };
 const SERIES_MES = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)'];
@@ -275,6 +292,7 @@ function preparar(datos) {
     distritos: datos.resumen,
     tecnicos: datos.tecnicos,
     cruce: datos.cruce,
+    tiempos: datos.tiempos || [],
   };
   ESTADO.mes = D.mesKpi;
 }
@@ -426,7 +444,8 @@ function dibujarCuadro() {
       .on('pointerleave', () => { tip.hidden = true; });
   });
   const cambio = (r, i, k) => { const a = rows[i - 1]; if (!a || !a[k]) return '—'; if (r.clave >= D.actual) return 'mes incompleto'; const v = Math.round((r[k] - a[k]) / a[k] * 1000) / 10; return (v > 0 ? '+' : '') + d3.format('.1f')(v) + ' %'; };
-  const filas = rows.map((r, i) => ({ ...r, _i: i }));
+  const tM = tiempos(r => !dist || r.distrito === dist, r => r.mes);
+  const filas = rows.map((r, i) => ({ ...r, _i: i, t_prom: tiempoDe(tM, r.clave).prom }));
   const total = completar(sumar(D.distritos.filter(r => !dist || r.distrito === dist), () => 'T')[0] || Object.assign({}, ...CAMPOS.map(c => ({ [c]: 0 }))));
   tabla(document.getElementById('tCuadro'), [
     ['Mes', r => r._i == null ? 'Total' : fm(r.clave) + (r.clave >= D.actual ? ' (en curso)' : '')],
@@ -436,7 +455,8 @@ function dibujarCuadro() {
     ['Inst. reportadas', r => n(r.inst_reportadas)],
     ['vs mes anterior', r => r._i == null ? '' : cambio(r, r._i, 'inst_reportadas')],
     ['% reportadas', r => p(r.pct_reportadas)],
-  ], filas, total);
+    ['Tiempo prom. inst.', r => fT(r.t_prom)],
+  ], filas, Object.assign(total, { t_prom: tiempoDe(tiempos(r => !dist || r.distrito === dist), 'T').prom }));
   dibujarCuadroDist(dist);
 }
 
@@ -447,17 +467,18 @@ function dibujarCuadroDist(sel) {
   const dists = sumar(D.distritos, r => r.distrito).filter(r => r.inst_total).sort((a, b) => b.inst_completas - a.inst_completas || b.inst_total - a.inst_total);
   const nombreMes = k => fm(k) + (k >= D.actual ? '*' : '');
   t.append(el('thead', {},
-    el('tr', {}, el('th', { text: '' }), ...D.meses.map(k => el('th', { class: 'g', colspan: 2, text: nombreMes(k) })), el('th', { class: 'g', colspan: 3, text: 'Total' })),
-    el('tr', {}, el('th', { text: 'Distrito' }), ...D.meses.flatMap(() => [el('th', { class: 'bl', text: 'Comp.' }), el('th', { text: 'Rep.' })]), el('th', { class: 'bl', text: 'Comp.' }), el('th', { text: 'Rep.' }), el('th', { text: '% rep.' }))));
-  const fila = (nombre, celdaMes, tot, clase) => {
+    el('tr', {}, el('th', { text: '' }), ...D.meses.map(k => el('th', { class: 'g', colspan: 2, text: nombreMes(k) })), el('th', { class: 'g', colspan: 4, text: 'Total' })),
+    el('tr', {}, el('th', { text: 'Distrito' }), ...D.meses.flatMap(() => [el('th', { class: 'bl', text: 'Comp.' }), el('th', { text: 'Rep.' })]), el('th', { class: 'bl', text: 'Comp.' }), el('th', { text: 'Rep.' }), el('th', { text: '% rep.' }), el('th', { text: 'Tiempo prom.' }))));
+  const tDi = tiempos(() => true, r => r.distrito), tTo = tiempoDe(tiempos(() => true), 'T');
+  const fila = (nombre, celdaMes, tot, clase, tiempo) => {
     const tr = el('tr', clase ? { class: clase } : {}, el('td', { text: nombre }));
     D.meses.forEach(k => { const o = celdaMes(k); tr.append(el('td', { class: 'bl', text: o ? n(o.inst_completas) : '—' }), el('td', { text: o ? n(o.inst_reportadas) : '—' })); });
-    tr.append(el('td', { class: 'bl', text: n(tot.inst_completas) }), el('td', { text: n(tot.inst_reportadas) }), el('td', { text: p(tot.pct_reportadas) }));
+    tr.append(el('td', { class: 'bl', text: n(tot.inst_completas) }), el('td', { text: n(tot.inst_reportadas) }), el('td', { text: p(tot.pct_reportadas) }), el('td', { text: fT(tiempo.prom) }));
     return tr;
   };
   const tb = el('tbody');
   dists.forEach(d => {
-    const tr = fila(d.clave, k => porMD.get(k + '|' + d.clave), d, d.clave === sel ? 'sel' : '');
+    const tr = fila(d.clave, k => porMD.get(k + '|' + d.clave), d, d.clave === sel ? 'sel' : '', tiempoDe(tDi, d.clave));
     tr.title = 'Ver ' + d.clave + ' en el gráfico';
     tr.addEventListener('click', () => {
       const s = document.getElementById('sDistCuadro'); s.value = s.value === d.clave ? '' : d.clave;
@@ -465,7 +486,7 @@ function dibujarCuadroDist(sel) {
     });
     tb.append(tr);
   });
-  const tot = fila('Total', k => porMes.get(k), completar(sumar(D.distritos, () => 'T')[0]), 'tot');
+  const tot = fila('Total', k => porMes.get(k), completar(sumar(D.distritos, () => 'T')[0]), 'tot', tTo);
   tot.style.cursor = 'default'; tb.append(tot);
   t.append(tb);
   if (D.meses.some(k => k >= D.actual)) t.append(el('caption', { text: '* mes en curso, incompleto', style: 'caption-side:bottom;text-align:left;font-size:12px;color:var(--muted);padding-top:6px' }));
@@ -518,7 +539,35 @@ function dibujarDistritos() {
   const mes = document.getElementById('sMesDist').value;
   const filas = sumar(filtrarMes(D.distritos, mes), r => r.distrito).filter(r => r.inst_total || r.averias_total).sort((a, b) => b.inst_total - a.inst_total || b.averias_total - a.averias_total);
   filas.forEach(r => r._click = () => irCruce(mes, r.clave, ''));
-  tabla(document.getElementById('tDist'), [['Distrito', r => r.clave], ...COLS_INST, ...COLS_AV], filas, completar(sumar(filtrarMes(D.distritos, mes), () => 'T')[0] || {}));
+  const enMes = r => mes === 'TOTAL' || r.mes === mes;
+  const tD = tiempos(enMes, r => r.distrito), tTot = tiempoDe(tiempos(enMes), 'T');
+  filas.forEach(r => { const t = tiempoDe(tD, r.clave); r.t_prom = t.prom; r.t_med = t.medidas; });
+  const total = completar(sumar(filtrarMes(D.distritos, mes), () => 'T')[0] || {}); total.t_prom = tTot.prom; total.t_med = tTot.medidas;
+  tabla(document.getElementById('tDist'), [['Distrito', r => r.clave], ...COLS_INST, ['Tiempo prom. inst.', r => fT(r.t_prom)], ['Inst. medidas', r => n(r.t_med)], ...COLS_AV], filas, total);
+  dibujarTiempo(mes, tD, tTot);
+}
+
+function dibujarTiempo(mes, tD, tTot) {
+  const cont = document.getElementById('gTiempo'); cont.replaceChildren();
+  const rows = [...tD].map(([d, t]) => ({ d, ...t })).filter(r => r.medidas).sort((a, b) => b.prom - a.prom);
+  if (!rows.length) { cont.append(el('p', { class: 'sub', text: 'No hay instalaciones con tiempo medido en este mes.' })); return; }
+  const W = Math.max(280, cont.clientWidth), bh = 24, labW = Math.min(200, W * 0.4), valW = 110;
+  const x = d3.scaleLinear([0, d3.max(rows, r => r.prom)], [0, W - labW - valW]);
+  const svg = d3.select(cont).append('svg').attr('width', W).attr('height', rows.length * bh + 8).attr('role', 'img').attr('aria-label', 'Tiempo promedio por instalación por distrito');
+  const tip = nuevoTip(cont), maxC = Math.floor((labW - 8) / 6.6);
+  if (tTot.prom != null) {
+    const xx = labW + x(tTot.prom);
+    svg.append('line').attr('x1', xx).attr('x2', xx).attr('y1', 0).attr('y2', rows.length * bh + 8).style('stroke', 'var(--muted)').style('stroke-dasharray', '3 3').style('opacity', 0.5);
+  }
+  rows.forEach((r, i) => {
+    const yy = i * bh + 4, g = svg.append('g');
+    g.append('text').attr('class', 'lbl').attr('x', 0).attr('y', yy + bh / 2 + 4).text(corto(r.d, maxC));
+    g.append('rect').attr('x', labW).attr('y', yy + 5).attr('width', Math.max(2, x(r.prom))).attr('height', bh - 10).attr('rx', 2).style('fill', C.s3).style('opacity', r.medidas < 5 ? 0.4 : 1);
+    g.append('text').attr('class', 'lbl').attr('x', labW + x(r.prom) + 6).attr('y', yy + bh / 2 + 4).text(fT(r.prom) + ' (' + r.medidas + ')');
+    g.append('rect').attr('x', 0).attr('y', yy).attr('width', W).attr('height', bh).attr('fill', 'transparent')
+      .on('pointermove', ev => { const [px, py] = d3.pointer(ev, cont); mostrarTip(cont, tip, px, py, r.d, [['Tiempo promedio', fT(r.prom)], ['Inst. medidas', n(r.medidas)], ['Promedio general', fT(tTot.prom)]]); })
+      .on('pointerleave', () => { tip.hidden = true; });
+  });
 }
 
 function dibujarTecnicos() {
@@ -609,7 +658,7 @@ function iniciar(nombre) {
   dibujarCabecera(nombre);
   todo();
   let ancho = window.innerWidth;
-  window.addEventListener('resize', () => { if (Math.abs(window.innerWidth - ancho) < 30) return; ancho = window.innerWidth; dibujarCuadro(); dibujarMeses(); dibujarSemanas(); dibujarHeat(); dibujarTecnicos(); dibujarMotivos(); });
+  window.addEventListener('resize', () => { if (Math.abs(window.innerWidth - ancho) < 30) return; ancho = window.innerWidth; dibujarCuadro(); dibujarMeses(); dibujarSemanas(); dibujarHeat(); dibujarDistritos(); dibujarTecnicos(); dibujarMotivos(); });
 }
 
 async function entrar(dni, silencioso) {
