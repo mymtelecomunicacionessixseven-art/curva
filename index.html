@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>MYM · Curva de instalaciones</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<style>
+:root{--bg:#f9f9f9;--panel:#fff;--fg:#191919;--muted:#666;--line:#e4e4e4;--grid:#efefef;--axis:#bdbdbd;
+  --s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--ok:#0a8a1f;--bad:#dc3c3d;--r:10px}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0b0b;--panel:#191919;--fg:#efefef;--muted:#9c9c9c;--line:#2e2e2e;--grid:#262626;--axis:#4a4a4a;
+  --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--ok:#0aac23;--bad:#eb6263}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:26px;font-weight:600;margin:0 0 4px}
+h2{font-size:17px;font-weight:600;margin:0 0 4px}
+.sub{font-size:13px;color:var(--muted);margin:0 0 10px}
+.lead{color:var(--muted);margin:6px 0 18px;max-width:80ch}
+.lead b{color:var(--fg);font-weight:600}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:10px}
+.who{font-size:13px;color:var(--muted)}
+.who button{margin-left:8px}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 18px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:20}
+nav a{font-size:13px;color:var(--fg);text-decoration:none;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 12px}
+nav a:hover{border-color:var(--s1)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;min-width:0;margin-bottom:16px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}
+.tiles .card{margin:0}
+.t-lbl{font-size:12px;color:var(--muted)}
+.t-num{font-size:30px;font-weight:600;font-variant-numeric:tabular-nums;margin:2px 0}
+.t-chg{font-size:12px;color:var(--muted)}
+.good{color:var(--ok)}.bad{color:var(--bad)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.grid2 .card{margin-bottom:16px}
+.chart{position:relative;min-height:240px}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);margin-bottom:6px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.sw.dash{height:0;width:14px;border-radius:0;border-top:2px dashed var(--axis);vertical-align:3px}
+.axis text,.lbl{fill:var(--muted);font-size:12px}
+.axis path,.axis line{stroke:var(--axis)}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);box-shadow:0 4px 16px rgba(0,0,0,.15);border-radius:8px;padding:6px 9px;font-size:12px;white-space:nowrap;z-index:10}
+.tip .h{font-weight:600;margin-bottom:2px}
+.tip .r{display:flex;justify-content:space-between;gap:14px;color:var(--muted)}
+.tip .r span:last-child{color:var(--fg);font-variant-numeric:tabular-nums}
+.ctrl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px;font-size:13px;color:var(--muted)}
+select,input,button{font:inherit;font-size:14px;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+button{cursor:pointer}
+button.pri{background:var(--s1);border-color:var(--s1);color:#fff}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600;position:sticky;top:0;background:var(--panel)}
+tr.tot td{font-weight:600;border-top:2px solid var(--line)}
+td.sec{text-align:left}
+details{font-size:13px;color:var(--muted)}
+details summary{cursor:pointer;color:var(--fg);font-weight:600}
+details li{margin:4px 0}
+.login{max-width:380px;margin:12vh auto 0}
+.login h1{font-size:22px}
+.login form{display:flex;gap:8px;margin-top:12px}
+.login input{flex:1;letter-spacing:2px}
+.msg{font-size:13px;color:var(--bad);min-height:20px;margin-top:8px}
+.foot{font-size:12px;color:var(--muted);margin-top:24px}
+@media print{nav,.who button{display:none}.card{break-inside:avoid}}
+</style>
+</head>
+<body>
+<div id="vLogin" class="wrap">
+  <div class="card login">
+    <h1>MYM · Curva de instalaciones</h1>
+    <p class="sub">Detalle por mes, semana, distrito y técnico, con datos de la Torre MyM. Ingresa tu DNI para ver los datos.</p>
+    <form id="fLogin" autocomplete="off">
+      <input id="iDni" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="DNI (8 dígitos)" aria-label="DNI" required>
+      <button class="pri" type="submit" id="bEntrar">Entrar</button>
+    </form>
+    <div class="msg" id="mLogin"></div>
+  </div>
+</div>
+
+<div id="vApp" class="wrap" hidden>
+  <div class="top">
+    <div>
+      <h1>Curva de instalaciones</h1>
+      <div class="sub" id="corte"></div>
+    </div>
+    <div class="who"><span id="quien"></span><button type="button" id="bSalir">Salir</button></div>
+  </div>
+  <p class="lead" id="lead"></p>
+  <nav>
+    <a href="#meses">Meses</a><a href="#semanas">Semanas</a><a href="#distritos">Distritos</a><a href="#tecnicos">Técnicos</a><a href="#cruce">Distrito × técnico</a><a href="#motivos">Motivos</a><a href="#notas">Cómo se cuenta</a>
+  </nav>
+
+  <div class="tiles" id="tiles"></div>
+
+  <section id="meses">
+    <div class="grid2">
+      <div class="card">
+        <h2>Curva mensual de órdenes</h2>
+        <p class="sub">Agosto empieza el día 11; el mes en curso va punteado.</p>
+        <div class="legend"><span><span class="sw" style="background:var(--s1)"></span>Instalaciones completas</span><span><span class="sw" style="background:var(--s2)"></span>Instalaciones reportadas</span><span><span class="sw" style="background:var(--s3)"></span>Averías</span><span><span class="sw dash"></span>En curso</span></div>
+        <div class="chart" id="gMes"></div>
+      </div>
+      <div class="card">
+        <h2>Efectividad y reportadas (%)</h2>
+        <p class="sub">Sobre las instalaciones cerradas del mes (completas + reportadas + retiradas).</p>
+        <div class="legend"><span><span class="sw" style="background:var(--s1)"></span>Efectividad</span><span><span class="sw" style="background:var(--s2)"></span>% reportadas</span><span><span class="sw dash"></span>En curso</span></div>
+        <div class="chart" id="gPct"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Resumen por mes</h2>
+      <div class="tw"><table id="tMes"></table></div>
+    </div>
+  </section>
+
+  <section id="semanas" class="card">
+    <h2>Curva semanal</h2>
+    <p class="sub">Semanas de lunes a domingo. La primera empieza el 11 de agosto; la última sigue en curso (punteado).</p>
+    <div class="legend"><span><span class="sw" style="background:var(--s1)"></span>Instalaciones completas</span><span><span class="sw" style="background:var(--s2)"></span>Instalaciones reportadas</span><span><span class="sw" style="background:var(--s3)"></span>Averías</span><span><span class="sw dash"></span>En curso</span></div>
+    <div class="chart" id="gSem"></div>
+    <div class="tw" style="margin-top:12px"><table id="tSem"></table></div>
+  </section>
+
+  <section id="distritos" class="card">
+    <h2>Distritos por mes</h2>
+    <div class="ctrl"><label for="sMetrica">Mostrar</label>
+      <select id="sMetrica">
+        <option value="inst_completas">Instalaciones completas</option>
+        <option value="inst_total">Instalaciones asignadas</option>
+        <option value="inst_reportadas">Instalaciones reportadas</option>
+        <option value="efectividad">Efectividad (%)</option>
+        <option value="averias_total">Averías</option>
+        <option value="averias_infancia">Averías de infancia</option>
+      </select></div>
+    <p class="sub">Ordenados por instalaciones asignadas en todo el período. Tono más intenso = valor más alto. Toca un distrito para ver sus técnicos.</p>
+    <div class="chart" id="gHeat"></div>
+    <h2 style="margin-top:16px">Detalle por distrito</h2>
+    <div class="ctrl"><label for="sMesDist">Mes</label><select id="sMesDist" data-mes></select></div>
+    <div class="tw"><table id="tDist"></table></div>
+  </section>
+
+  <section id="tecnicos" class="card">
+    <h2>Detalle por técnico</h2>
+    <div class="ctrl"><label for="sMesTec">Mes</label><select id="sMesTec" data-mes></select></div>
+    <p class="sub">«Sin asignar» son órdenes reportadas o retiradas antes de tener técnico. Toca un técnico para ver sus distritos.</p>
+    <div class="legend"><span><span class="sw" style="background:var(--s1)"></span>Completas</span><span><span class="sw" style="background:var(--s2)"></span>Reportadas</span><span><span class="sw" style="background:var(--s4)"></span>Pendientes / retiradas</span></div>
+    <div class="chart" id="gTec"></div>
+    <div class="tw" style="margin-top:12px"><table id="tTec"></table></div>
+  </section>
+
+  <section id="cruce" class="card">
+    <h2>Distrito × técnico</h2>
+    <p class="sub">Qué técnico instaló en qué distrito. Filtra por mes, distrito o técnico.</p>
+    <div class="ctrl">
+      <label for="sMesCruce">Mes</label><select id="sMesCruce" data-mes></select>
+      <label for="sDistCruce">Distrito</label><select id="sDistCruce"></select>
+      <label for="sTecCruce">Técnico</label><select id="sTecCruce"></select>
+    </div>
+    <div class="tw"><table id="tCruce"></table></div>
+  </section>
+
+  <section id="motivos" class="card">
+    <h2>Motivos de las instalaciones reportadas</h2>
+    <div class="ctrl"><label for="sMesMot">Mes</label><select id="sMesMot" data-mes></select></div>
+    <div class="chart" id="gMot" style="min-height:120px"></div>
+  </section>
+
+  <details id="notas" class="card">
+    <summary>Cómo se cuentan los números</summary>
+    <ul>
+      <li><b>Fuente:</b> órdenes de la Torre MyM desde el 11 de agosto de 2026 hasta la fecha de corte. Cada orden cuenta en el mes y la semana de su fecha actual en la Torre (si se reprogramó, donde quedó) y para el técnico que la tiene asignada hoy.</li>
+      <li><b>Instalación:</b> INSTALACION o INSTALACION+OTT. <b>Avería:</b> AVERIA, AVERIA INFANCIA o AVERIA RECABLEADO. Traslados, rutinas y cambios de equipo no entran.</li>
+      <li><b>Reportada:</b> estado actual REPORTADO (no se pudo ejecutar). Si luego se completó, cuenta como completa. <b>Pendientes:</b> órdenes aún abiertas; en el mes en curso incluye las ya agendadas.</li>
+      <li><b>Efectividad:</b> completas ÷ (completas + reportadas + retiradas/anuladas). No cuenta pendientes.</li>
+      <li><b>Inst. por día:</b> instalaciones completas ÷ días en que hubo al menos un cierre (por técnico: días en que ese técnico cerró alguna orden).</li>
+      <li><b>Averías de infancia:</b> órdenes registradas como AVERIA INFANCIA. En la vista por técnico son las que atendió, no las que causó. <b>Averías por 100 inst.:</b> averías ÷ instalaciones completas × 100.</li>
+      <li>Distritos unificados: SJL, SJM, VMT, VES, VILLA SALVADOR, JESÚS M. y SANTIAGO DE SURCO con su nombre completo. Técnico unificado: «DE LA CRUZ, JHON DEIVER SOLANO» con «SOLANO DE LA CRUZ, JHON DEIVER».</li>
+    </ul>
+  </details>
+  <div class="foot" id="foot"></div>
+</div>
+
+<script>
+'use strict';
+// ───────── Datos cifrados (la llave es el DNI) ─────────
+const deB64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function abrirDatos(dni) {
+  const r = await fetch('datos.enc', { cache: 'no-store' }).catch(() => null);
+  if (!r || !r.ok) throw new Error('No se pudieron descargar los datos. Revisa tu internet.');
+  const enc = await r.json();
+  const te = new TextEncoder();
+  const base = await crypto.subtle.importKey('raw', te.encode(dni), 'PBKDF2', false, ['deriveKey']);
+  const kek = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: deB64(enc.salt), iterations: enc.it, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  let quien = null;
+  for (const l of enc.llaves) {
+    try { quien = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: deB64(l.iv) }, kek, deB64(l.d)))); break; } catch (_) { }
+  }
+  if (!quien) throw new Error('Ese DNI no tiene acceso. Pide a la oficina que te habilite.');
+  const k = await crypto.subtle.importKey('raw', deB64(quien.k), 'AES-GCM', false, ['decrypt']);
+  let plano = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: deB64(enc.iv) }, k, deB64(enc.data)));
+  if (enc.gzip) plano = new Uint8Array(await new Response(new Blob([plano]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  return { datos: JSON.parse(new TextDecoder().decode(plano)), nombre: quien.nombre };
+}
+const lsGet = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (_) { } };
+const CLAVE_DNI = 'mym-curva-dni';
+
+// ───────── Formatos ─────────
+const MES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const MESL = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+const fm = m => m === 'TOTAL' ? 'Todo el período' : MES[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4);
+const fmL = m => MESL[+m.slice(5, 7) - 1];
+const fDia = s => (+s.slice(8, 10)) + ' ' + MES[+s.slice(5, 7) - 1];
+const n = v => v == null ? '—' : d3.format(',')(v);
+const p = v => v == null ? '—' : d3.format('.1f')(v) + ' %';
+const f1 = v => v == null ? '—' : d3.format('.1f')(v);
+const pct = (a, b) => b ? Math.round(a / b * 1000) / 10 : null;
+const CSS = k => getComputedStyle(document.documentElement).getPropertyValue(k).trim();
+const C = { s1: 'var(--s1)', s2: 'var(--s2)', s3: 'var(--s3)', s4: 'var(--s4)', s5: 'var(--s5)' };
+const SERIES_MES = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)'];
+const CAMPOS = ['inst_total','inst_completas','inst_reportadas','inst_retiradas','inst_pendientes','averias_total','averias_completas','averias_reportadas','averias_retiradas','averias_infancia'];
+
+// ───────── Cálculos ─────────
+function sumar(filas, claveDe, extra = []) {
+  const g = new Map();
+  for (const r of filas) {
+    const k = claveDe(r);
+    let o = g.get(k);
+    if (!o) { o = { clave: k }; CAMPOS.concat(extra).forEach(c => o[c] = 0); g.set(k, o); }
+    CAMPOS.concat(extra).forEach(c => o[c] += (+r[c] || 0));
+  }
+  return [...g.values()].map(completar);
+}
+function completar(o) {
+  const cerr = o.inst_completas + o.inst_reportadas + o.inst_retiradas;
+  o.efectividad = pct(o.inst_completas, cerr);
+  o.pct_reportadas = pct(o.inst_reportadas, cerr);
+  o.averias_por_100 = pct(o.averias_total, o.inst_completas);
+  if (o.dias_con_completas != null) o.por_dia = o.dias_con_completas ? Math.round(o.inst_completas / o.dias_con_completas * 10) / 10 : null;
+  return o;
+}
+let D = null, ESTADO = { metrica: 'inst_completas', mes: null, distCruce: '', tecCruce: '' };
+function preparar(datos) {
+  const porMes = sumar(datos.resumen, r => r.mes).sort((a, b) => a.clave < b.clave ? -1 : 1);
+  const diasPorMes = d3.rollup(datos.dias, v => v.length, r => r.fecha.slice(0, 7));
+  porMes.forEach(o => { o.dias_con_completas = diasPorMes.get(o.clave) || 0; completar(o); });
+  const meses = porMes.map(o => o.clave);
+  const hoy = new Date(); const actual = hoy.getFullYear() + '-' + String(hoy.getMonth() + 1).padStart(2, '0');
+  const cerrados = porMes.filter(o => o.clave < actual);
+  D = {
+    datos, porMes, meses, actual,
+    mesKpi: cerrados.length ? cerrados[cerrados.length - 1].clave : meses[meses.length - 1],
+    semanas: datos.semanas.map(r => completar({ ...r })).sort((a, b) => a.semana < b.semana ? -1 : 1),
+    distritos: datos.resumen,
+    tecnicos: datos.tecnicos,
+    cruce: datos.cruce,
+  };
+  ESTADO.mes = D.mesKpi;
+}
+const filtrarMes = (filas, mes) => mes === 'TOTAL' ? filas : filas.filter(r => r.mes === mes);
+
+// ───────── Utilidades de dibujo ─────────
+function el(tag, attrs = {}, ...hijos) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v; else e.setAttribute(k, v); }
+  hijos.forEach(h => h != null && e.append(h));
+  return e;
+}
+function mostrarTip(cont, t, x, y, titulo, filas) {
+  t.replaceChildren(el('div', { class: 'h', text: titulo }), ...filas.map(([a, b]) => el('div', { class: 'r' }, el('span', { text: a }), el('span', { text: b }))));
+  t.hidden = false;
+  const W = cont.clientWidth, tw = t.offsetWidth, th = t.offsetHeight;
+  let left = x + 14; if (left + tw > W) left = x - tw - 14; if (left < 0) left = 0;
+  let top = y - th - 10; if (top < 0) top = y + 14;
+  t.style.left = left + 'px'; t.style.top = top + 'px';
+}
+function nuevoTip(cont) { const t = el('div', { class: 'tip' }); t.hidden = true; cont.append(t); return t; }
+function corto(s, max) { return s.length > max ? s.slice(0, max - 1) + '…' : s; }
+
+function lineas(cont, o) {
+  cont.replaceChildren();
+  const W = Math.max(260, cont.clientWidth), H = o.alto || 250;
+  const yMax = d3.max(o.series, s => d3.max(s.valores, v => v.y)) || 1;
+  const y = d3.scaleLinear([0, o.yMax || yMax * 1.08], [0, 0]).nice();
+  const ancho = d3.max(y.ticks(5).map(t => o.yf(t).length)) * 7 + 10;
+  const m = { t: 10, r: 14, b: 26, l: Math.max(30, ancho) };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  y.range([ih, 0]);
+  const x = o.lineal ? d3.scaleLinear(o.dominio, [0, iw]) : d3.scalePoint(o.xs, [0, iw]).padding(0.35);
+  const svg = d3.select(cont).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', o.aria);
+  const g = svg.append('g').attr('transform', `translate(${m.l},${m.t})`);
+  g.append('g').selectAll('line').data(y.ticks(5)).join('line').attr('x1', 0).attr('x2', iw).attr('y1', d => y(d)).attr('y2', d => y(d)).style('stroke', 'var(--grid)');
+  const ya = g.append('g').attr('class', 'axis').call(d3.axisLeft(y).ticks(5).tickSize(0).tickPadding(6).tickFormat(o.yf)); ya.select('path').remove();
+  const xa = d3.axisBottom(x).tickSizeOuter(0).tickFormat(o.xf);
+  if (o.lineal) xa.ticks(Math.min(10, Math.floor(iw / 40)));
+  g.append('g').attr('class', 'axis').attr('transform', `translate(0,${ih})`).call(xa);
+  const ln = d3.line().x(v => x(v.x)).y(v => y(v.y));
+  o.series.forEach(s => {
+    const v = s.valores;
+    if (o.parcial && v.length > 1) {
+      g.append('path').datum(v.slice(0, -1)).attr('d', ln).attr('fill', 'none').style('stroke', s.color).attr('stroke-width', 2);
+      g.append('path').datum(v.slice(-2)).attr('d', ln).attr('fill', 'none').style('stroke', s.color).attr('stroke-width', 2).attr('stroke-dasharray', '4 4');
+    } else g.append('path').datum(v).attr('d', ln).attr('fill', 'none').style('stroke', s.color).attr('stroke-width', 2);
+    if (o.puntos !== false) g.append('g').selectAll('circle').data(v).join('circle').attr('cx', q => x(q.x)).attr('cy', q => y(q.y)).attr('r', 4).style('fill', s.color).style('stroke', 'var(--panel)').attr('stroke-width', 2);
+  });
+  const cruz = g.append('line').attr('y1', 0).attr('y2', ih).style('stroke', 'var(--axis)').style('display', 'none');
+  const tip = nuevoTip(cont);
+  g.append('rect').attr('width', iw).attr('height', ih).attr('fill', 'transparent')
+    .on('pointermove', ev => {
+      const [px, py] = d3.pointer(ev);
+      let mejor = o.xs[0], bd = Infinity; o.xs.forEach(v => { const dd = Math.abs(x(v) - px); if (dd < bd) { bd = dd; mejor = v; } });
+      cruz.attr('x1', x(mejor)).attr('x2', x(mejor)).style('display', null);
+      let filas = o.series.map(s => { const q = s.valores.find(z => z.x === mejor); return q ? [s.nombre, o.yf(q.y)] : null; }).filter(Boolean);
+      if (o.extra) filas = filas.concat(o.extra(mejor));
+      mostrarTip(cont, tip, m.l + x(mejor), m.t + py, o.titulo(mejor), filas);
+    })
+    .on('pointerleave', () => { cruz.style('display', 'none'); tip.hidden = true; });
+}
+
+function tabla(t, cols, filas, total) {
+  t.replaceChildren();
+  t.append(el('thead', {}, el('tr', {}, ...cols.map(c => el('th', { text: c[0] })))));
+  const tb = el('tbody');
+  filas.forEach(r => {
+    const tr = el('tr');
+    if (r._click) { tr.style.cursor = 'pointer'; tr.addEventListener('click', r._click); }
+    cols.forEach(c => tr.append(el('td', { text: c[1](r) })));
+    tb.append(tr);
+  });
+  if (total) { const tr = el('tr', { class: 'tot' }); cols.forEach((c, i) => tr.append(el('td', { text: i === 0 ? 'Total' : c[1](total) }))); tb.append(tr); }
+  t.append(tb);
+}
+const COLS_INST = [
+  ['Inst. asignadas', r => n(r.inst_total)], ['Completas', r => n(r.inst_completas)], ['Reportadas', r => n(r.inst_reportadas)],
+  ['Retiradas', r => n(r.inst_retiradas)], ['Pendientes', r => n(r.inst_pendientes)], ['Efectividad', r => p(r.efectividad)],
+];
+const COLS_AV = [['Averías', r => n(r.averias_total)], ['Av. reportadas', r => n(r.averias_reportadas)], ['Av. infancia', r => n(r.averias_infancia)]];
+
+// ───────── Secciones ─────────
+function dibujarCabecera(nombre) {
+  const k = D.porMes.find(o => o.clave === D.mesKpi), i = D.porMes.indexOf(k), a = D.porMes[i - 1];
+  document.getElementById('corte').textContent = 'Datos de la Torre MyM hasta el ' + fDia(D.datos.corte) + ' de ' + D.datos.corte.slice(0, 4) + ' · generado ' + D.datos.generado;
+  document.getElementById('quien').textContent = nombre;
+  const top = sumar(D.distritos.filter(r => r.mes === D.mesKpi), r => r.distrito).sort((x, y) => y.inst_completas - x.inst_completas);
+  const lead = document.getElementById('lead');
+  lead.replaceChildren('En ', el('b', { text: fmL(k.clave) }), ' se completaron ', el('b', { text: n(k.inst_completas) }), ' instalaciones, con una efectividad de ', el('b', { text: p(k.efectividad) }),
+    '. Los distritos con más instalaciones completas fueron ', el('b', { text: top[0] ? top[0].clave : '—' }), ' y ', el('b', { text: top[1] ? top[1].clave : '—' }), '.');
+  const cambio = (v, b, pp) => { if (v == null || b == null || (!pp && !b)) return null; return pp ? Math.round((v - b) * 10) / 10 : Math.round((v - b) / b * 1000) / 10; };
+  const tile = (lbl, num, ch, pp, mejorSube, extra) => {
+    const s = el('span', { text: ch == null ? '—' : (ch > 0 ? '+' : '') + d3.format('.1f')(ch) + (pp ? ' pts' : ' %') });
+    if (ch) s.className = (ch > 0) === mejorSube ? 'good' : 'bad';
+    return el('div', { class: 'card' }, el('div', { class: 't-lbl', text: lbl + ' · ' + fm(k.clave) }), el('div', { class: 't-num', text: num }),
+      el('div', { class: 't-chg' }, s, ' vs ' + (a ? fm(a.clave) : '—') + (extra || '')));
+  };
+  document.getElementById('tiles').replaceChildren(
+    tile('Instalaciones completas', n(k.inst_completas), a && cambio(k.inst_completas, a.inst_completas), false, true),
+    tile('Efectividad', p(k.efectividad), a && cambio(k.efectividad, a.efectividad, true), true, true),
+    tile('Instalaciones reportadas', n(k.inst_reportadas), a && cambio(k.inst_reportadas, a.inst_reportadas), false, false),
+    tile('Averías atendidas', n(k.averias_total), a && cambio(k.averias_total, a.averias_total), false, false, ' · ' + f1(k.averias_por_100) + ' por cada 100 instalaciones'),
+  );
+  document.getElementById('foot').textContent = 'MYM Telecomunicaciones · datos de la Torre MyM. No compartas este enlace junto con un DNI.';
+}
+
+function dibujarMeses() {
+  const rows = D.porMes, xs = D.meses, parcial = xs[xs.length - 1] >= D.actual;
+  const mk = f => rows.map(r => ({ x: r.clave, y: r[f] }));
+  lineas(document.getElementById('gMes'), { xs, xf: fm, yf: n, parcial, aria: 'Curva mensual de instalaciones completas, reportadas y averías',
+    series: [{ nombre: 'Inst. completas', color: C.s1, valores: mk('inst_completas') }, { nombre: 'Inst. reportadas', color: C.s2, valores: mk('inst_reportadas') }, { nombre: 'Averías', color: C.s3, valores: mk('averias_total') }],
+    titulo: fm, extra: m => { const r = rows.find(q => q.clave === m); return [['Inst. asignadas', n(r.inst_total)], ['Pendientes', n(r.inst_pendientes)]]; } });
+  lineas(document.getElementById('gPct'), { xs, xf: fm, yf: v => d3.format('.0f')(v) + ' %', yMax: 100, parcial, aria: 'Efectividad y porcentaje de reportadas por mes',
+    series: [{ nombre: 'Efectividad', color: C.s1, valores: mk('efectividad') }, { nombre: '% reportadas', color: C.s2, valores: mk('pct_reportadas') }], titulo: fm });
+  tabla(document.getElementById('tMes'), [['Mes', r => fm(r.clave)], ...COLS_INST, ['% reportadas', r => p(r.pct_reportadas)], ['Inst. por día', r => f1(r.por_dia)], ...COLS_AV, ['Averías por 100 inst.', r => f1(r.averias_por_100)]],
+    rows, completar(sumar(D.distritos, () => 'T')[0]));
+}
+
+function dibujarSemanas() {
+  const rows = D.semanas, xs = rows.map(r => r.semana), cont = document.getElementById('gSem');
+  const hoy = new Date().toISOString().slice(0, 10), ult = rows[rows.length - 1];
+  const cada = Math.max(1, Math.ceil(xs.length / Math.max(2, Math.floor((cont.clientWidth || 300) / 58))));
+  const vis = new Set(xs.filter((s, i) => (xs.length - 1 - i) % cada === 0));
+  const mk = f => rows.map(r => ({ x: r.semana, y: r[f] }));
+  lineas(cont, { xs, xf: s => vis.has(s) ? fDia(s) : '', yf: n, parcial: ult && ult.hasta >= hoy, aria: 'Curva semanal de instalaciones completas, reportadas y averías',
+    series: [{ nombre: 'Inst. completas', color: C.s1, valores: mk('inst_completas') }, { nombre: 'Inst. reportadas', color: C.s2, valores: mk('inst_reportadas') }, { nombre: 'Averías', color: C.s3, valores: mk('averias_total') }],
+    titulo: s => { const r = rows.find(q => q.semana === s); return 'Semana del ' + fDia(s) + ' al ' + fDia(r.hasta); },
+    extra: s => { const r = rows.find(q => q.semana === s); return [['Efectividad', p(r.efectividad)], ['Inst. por día', f1(r.por_dia)]]; } });
+  tabla(document.getElementById('tSem'), [['Semana', r => fDia(r.semana) + ' – ' + fDia(r.hasta)], ...COLS_INST, ['Inst. por día', r => f1(r.por_dia)], ...COLS_AV], rows.slice().reverse());
+}
+
+function dibujarHeat() {
+  const cont = document.getElementById('gHeat'); cont.replaceChildren();
+  const met = ESTADO.metrica, esPct = met === 'efectividad';
+  const porMD = new Map(sumar(D.distritos, r => r.mes + '|' + r.distrito).map(o => [o.clave, o]));
+  const tot = sumar(D.distritos, r => r.distrito).sort((a, b) => b.inst_total - a.inst_total);
+  const W = Math.max(300, cont.clientWidth), labW = Math.min(180, Math.max(96, W * 0.3));
+  const cols = D.meses.concat(['TOTAL']), cw = (W - labW) / cols.length, rh = 24, hh = 22, H = hh + tot.length * rh + 4;
+  const vals = [...porMD.values()].map(o => o[met]).filter(v => v != null);
+  const op = d3.scaleSqrt([0, esPct ? 100 : (d3.max(vals) || 1)], [0.07, 0.92]).clamp(true);
+  const svg = d3.select(cont).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Mapa de calor de distritos por mes');
+  svg.append('g').selectAll('text').data(cols).join('text').attr('class', 'lbl').attr('x', (c, i) => labW + i * cw + cw / 2).attr('y', 15).attr('text-anchor', 'middle').text(c => c === 'TOTAL' ? 'Total' : fm(c).split(' ')[0]);
+  const tip = nuevoTip(cont), maxC = Math.floor((labW - 8) / 6.6);
+  tot.forEach((t, ri) => {
+    const yy = hh + ri * rh, di = t.clave;
+    svg.append('text').attr('class', 'lbl').attr('x', 0).attr('y', yy + rh / 2 + 4).text(corto(di, maxC));
+    cols.forEach((m, ci) => {
+      const r = m === 'TOTAL' ? t : porMD.get(m + '|' + di), v = r ? r[met] : null, x0 = labW + ci * cw, g = svg.append('g');
+      if (m !== 'TOTAL' && v != null && (esPct || v > 0)) g.append('rect').attr('x', x0 + 1).attr('y', yy + 1).attr('width', cw - 2).attr('height', rh - 2).attr('rx', 3).style('fill', C.s1).style('opacity', op(v));
+      const oscuro = m !== 'TOTAL' && v != null && op(v) > 0.55;
+      g.append('text').attr('x', x0 + cw / 2).attr('y', yy + rh / 2 + 4).attr('text-anchor', 'middle').style('font-size', '12px').style('font-variant-numeric', 'tabular-nums')
+        .style('fill', oscuro ? '#fff' : (v === 0 ? 'var(--muted)' : 'var(--fg)')).style('font-weight', m === 'TOTAL' ? 600 : 400)
+        .text(v == null ? '' : v === 0 && !esPct ? '·' : esPct ? d3.format('.0f')(v) : n(v));
+      g.append('rect').attr('x', x0).attr('y', yy).attr('width', cw).attr('height', rh).attr('fill', 'transparent').style('cursor', 'pointer')
+        .on('pointermove', ev => { const [px, py] = d3.pointer(ev, cont); mostrarTip(cont, tip, px, py, di + ' · ' + fm(m), r ? [['Inst. asignadas', n(r.inst_total)], ['Completas', n(r.inst_completas)], ['Reportadas', n(r.inst_reportadas)], ['Pendientes', n(r.inst_pendientes)], ['Efectividad', p(r.efectividad)], ['Averías', n(r.averias_total)], ['Av. infancia', n(r.averias_infancia)]] : [['Sin órdenes', '']]); })
+        .on('pointerleave', () => { tip.hidden = true; })
+        .on('click', () => irCruce(m, di, ''));
+    });
+  });
+}
+
+function dibujarDistritos() {
+  const mes = document.getElementById('sMesDist').value;
+  const filas = sumar(filtrarMes(D.distritos, mes), r => r.distrito).filter(r => r.inst_total || r.averias_total).sort((a, b) => b.inst_total - a.inst_total || b.averias_total - a.averias_total);
+  filas.forEach(r => r._click = () => irCruce(mes, r.clave, ''));
+  tabla(document.getElementById('tDist'), [['Distrito', r => r.clave], ...COLS_INST, ...COLS_AV], filas, completar(sumar(filtrarMes(D.distritos, mes), () => 'T')[0] || {}));
+}
+
+function dibujarTecnicos() {
+  const mes = document.getElementById('sMesTec').value;
+  const filas = sumar(filtrarMes(D.tecnicos, mes), r => r.tecnico, ['dias_con_completas']).filter(r => r.inst_total || r.averias_total)
+    .sort((a, b) => (a.clave === 'SIN ASIGNAR') - (b.clave === 'SIN ASIGNAR') || b.inst_completas - a.inst_completas || b.averias_total - a.averias_total);
+  filas.forEach(r => r._click = () => irCruce(mes, '', r.clave));
+  tabla(document.getElementById('tTec'), [['Técnico', r => r.clave], ...COLS_INST, ['Días con cierre', r => n(r.dias_con_completas)], ['Inst. por día', r => f1(r.por_dia)], ['Averías', r => n(r.averias_total)], ['Av. completas', r => n(r.averias_completas)], ['Av. infancia', r => n(r.averias_infancia)]], filas);
+  // Barras apiladas
+  const cont = document.getElementById('gTec'); cont.replaceChildren();
+  const b = filas.filter(r => r.inst_total > 0);
+  if (!b.length) { cont.append(el('p', { class: 'sub', text: 'No hay instalaciones en este mes.' })); return; }
+  const W = Math.max(280, cont.clientWidth), bh = 24, labW = Math.min(240, W * 0.4), valW = 70, H = b.length * bh + 6;
+  const x = d3.scaleLinear([0, d3.max(b, r => r.inst_total)], [0, W - labW - valW]);
+  const svg = d3.select(cont).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Instalaciones por técnico');
+  const tip = nuevoTip(cont), maxC = Math.floor((labW - 8) / 6.6);
+  b.forEach((r, i) => {
+    const yy = i * bh;
+    svg.append('text').attr('class', 'lbl').attr('x', 0).attr('y', yy + bh / 2 + 4).text(corto(r.clave, maxC));
+    let x0 = labW;
+    [[r.inst_completas, C.s1], [r.inst_reportadas, C.s2], [r.inst_retiradas + r.inst_pendientes, C.s4]].forEach(([v, c]) => { if (!v) return; const w = x(v); svg.append('rect').attr('x', x0).attr('y', yy + 5).attr('width', Math.max(1, w - 2)).attr('height', bh - 10).attr('rx', 2).style('fill', c); x0 += w; });
+    svg.append('text').attr('class', 'lbl').attr('x', x0 + 6).attr('y', yy + bh / 2 + 4).text(n(r.inst_completas) + ' / ' + n(r.inst_total));
+    svg.append('rect').attr('x', 0).attr('y', yy).attr('width', W).attr('height', bh).attr('fill', 'transparent').style('cursor', 'pointer')
+      .on('pointermove', ev => { const [px, py] = d3.pointer(ev, cont); mostrarTip(cont, tip, px, py, r.clave, [['Inst. asignadas', n(r.inst_total)], ['Completas', n(r.inst_completas)], ['Reportadas', n(r.inst_reportadas)], ['Pendientes / retiradas', n(r.inst_pendientes + r.inst_retiradas)], ['Efectividad', p(r.efectividad)], ['Inst. por día', f1(r.por_dia)], ['Averías', n(r.averias_total)]]); })
+      .on('pointerleave', () => { tip.hidden = true; })
+      .on('click', () => irCruce(mes, '', r.clave));
+  });
+}
+
+function opciones(sel, lista, todos) {
+  const actual = sel.value;
+  sel.replaceChildren(new Option(todos, ''), ...lista.map(v => new Option(v, v)));
+  if (lista.includes(actual)) sel.value = actual;
+}
+function dibujarCruce() {
+  const mes = document.getElementById('sMesCruce').value, sD = document.getElementById('sDistCruce'), sT = document.getElementById('sTecCruce');
+  const base = filtrarMes(D.cruce, mes);
+  opciones(sD, [...new Set(base.map(r => r.distrito))].sort(), 'Todos');
+  opciones(sT, [...new Set(base.map(r => r.tecnico))].sort(), 'Todos');
+  if (ESTADO.distCruce != null) { sD.value = ESTADO.distCruce; ESTADO.distCruce = null; }
+  if (ESTADO.tecCruce != null) { sT.value = ESTADO.tecCruce; ESTADO.tecCruce = null; }
+  const di = sD.value, te = sT.value;
+  const f = base.filter(r => (!di || r.distrito === di) && (!te || r.tecnico === te));
+  const filas = sumar(f, r => r.distrito + '|' + r.tecnico).filter(r => r.inst_total || r.averias_total).sort((a, b) => b.inst_total - a.inst_total || b.averias_total - a.averias_total);
+  filas.forEach(r => { [r.distrito, r.tecnico] = r.clave.split('|'); });
+  tabla(document.getElementById('tCruce'), [['Distrito', r => r.distrito], ['Técnico', r => r.tecnico], ...COLS_INST, ...COLS_AV], filas, filas.length > 1 ? completar(sumar(f, () => 'T')[0]) : null);
+  const t = document.getElementById('tCruce'); t.querySelectorAll('td:nth-child(2)').forEach(td => td.classList.add('sec')); t.querySelectorAll('th:nth-child(2)').forEach(th => th.style.textAlign = 'left');
+}
+function irCruce(mes, distrito, tecnico) {
+  document.getElementById('sMesCruce').value = mes;
+  ESTADO.distCruce = distrito; ESTADO.tecCruce = tecnico;
+  dibujarCruce();
+  document.getElementById('cruce').scrollIntoView({ behavior: 'smooth' });
+}
+
+function dibujarMotivos() {
+  const mes = document.getElementById('sMesMot').value, cont = document.getElementById('gMot'); cont.replaceChildren();
+  const agg = d3.rollups(filtrarMes(D.datos.motivos, mes).filter(r => r.grupo === 'INSTALACION'), v => d3.sum(v, r => +r.cantidad), r => r.motivo).sort((a, b) => b[1] - a[1]);
+  if (!agg.length) { cont.append(el('p', { class: 'sub', text: 'No hay instalaciones reportadas en este mes.' })); return; }
+  const total = d3.sum(agg, a => a[1]), W = Math.max(280, cont.clientWidth), bh = 24, labW = Math.min(220, W * 0.42), valW = 80;
+  const x = d3.scaleLinear([0, agg[0][1]], [0, W - labW - valW]);
+  const svg = d3.select(cont).append('svg').attr('width', W).attr('height', agg.length * bh + 6).attr('role', 'img').attr('aria-label', 'Motivos de instalaciones reportadas');
+  const maxC = Math.floor((labW - 8) / 6.6);
+  agg.forEach(([mot, v], i) => {
+    const yy = i * bh;
+    svg.append('text').attr('class', 'lbl').attr('x', 0).attr('y', yy + bh / 2 + 4).text(corto(mot, maxC));
+    svg.append('rect').attr('x', labW).attr('y', yy + 5).attr('width', Math.max(2, x(v))).attr('height', bh - 10).attr('rx', 2).style('fill', C.s2);
+    svg.append('text').attr('class', 'lbl').attr('x', labW + x(v) + 6).attr('y', yy + bh / 2 + 4).text(n(v) + ' · ' + d3.format('.0f')(v / total * 100) + ' %');
+  });
+}
+
+function todo() { dibujarMeses(); dibujarSemanas(); dibujarHeat(); dibujarDistritos(); dibujarTecnicos(); dibujarCruce(); dibujarMotivos(); }
+
+function iniciar(nombre) {
+  document.querySelectorAll('select[data-mes]').forEach(s => {
+    s.replaceChildren(new Option('Todo el período', 'TOTAL'), ...D.meses.slice().reverse().map(m => new Option(fm(m), m)));
+    s.value = D.mesKpi;
+  });
+  document.getElementById('sMesDist').addEventListener('change', dibujarDistritos);
+  document.getElementById('sMesTec').addEventListener('change', dibujarTecnicos);
+  document.getElementById('sMesCruce').addEventListener('change', dibujarCruce);
+  document.getElementById('sDistCruce').addEventListener('change', dibujarCruce);
+  document.getElementById('sTecCruce').addEventListener('change', dibujarCruce);
+  document.getElementById('sMesMot').addEventListener('change', dibujarMotivos);
+  document.getElementById('sMetrica').addEventListener('change', e => { ESTADO.metrica = e.target.value; dibujarHeat(); });
+  dibujarCabecera(nombre);
+  todo();
+  let ancho = window.innerWidth;
+  window.addEventListener('resize', () => { if (Math.abs(window.innerWidth - ancho) < 30) return; ancho = window.innerWidth; dibujarMeses(); dibujarSemanas(); dibujarHeat(); dibujarTecnicos(); dibujarMotivos(); });
+}
+
+async function entrar(dni, silencioso) {
+  const msg = document.getElementById('mLogin'), b = document.getElementById('bEntrar');
+  msg.textContent = ''; b.disabled = true; b.textContent = 'Abriendo…';
+  try {
+    if (typeof d3 === 'undefined') throw new Error('No cargó la librería de gráficos. Revisa tu internet y recarga.');
+    const { datos, nombre } = await abrirDatos(dni);
+    lsSet(CLAVE_DNI, dni);
+    preparar(datos);
+    document.getElementById('vLogin').hidden = true;
+    document.getElementById('vApp').hidden = false;
+    iniciar(nombre);
+  } catch (e) {
+    if (silencioso) lsSet(CLAVE_DNI, null);
+    msg.textContent = e.message;
+  } finally { b.disabled = false; b.textContent = 'Entrar'; }
+}
+document.getElementById('fLogin').addEventListener('submit', e => { e.preventDefault(); const v = document.getElementById('iDni').value.trim(); if (/^\d{8}$/.test(v)) entrar(v); else document.getElementById('mLogin').textContent = 'El DNI tiene 8 dígitos.'; });
+document.getElementById('bSalir').addEventListener('click', () => { lsSet(CLAVE_DNI, null); location.reload(); });
+const guardado = lsGet(CLAVE_DNI);
+if (guardado) entrar(guardado, true);
+</script>
+</body>
+</html>
