@@ -90,10 +90,18 @@ details li{margin:4px 0}
   </div>
   <p class="lead" id="lead"></p>
   <nav>
-    <a href="#meses">Meses</a><a href="#semanas">Semanas</a><a href="#distritos">Distritos</a><a href="#tecnicos">Técnicos</a><a href="#cruce">Distrito × técnico</a><a href="#motivos">Motivos</a><a href="#notas">Cómo se cuenta</a>
+    <a href="#cuadro">Inst. y reportadas</a><a href="#meses">Meses</a><a href="#semanas">Semanas</a><a href="#distritos">Distritos</a><a href="#tecnicos">Técnicos</a><a href="#cruce">Distrito × técnico</a><a href="#motivos">Motivos</a><a href="#notas">Cómo se cuenta</a>
   </nav>
 
   <div class="tiles" id="tiles"></div>
+
+  <section id="cuadro" class="card">
+    <h2>Instalaciones y reportadas por mes</h2>
+    <p class="sub">Cantidad de instalaciones completas y de instalaciones reportadas en cada mes. Agosto empieza el día 11; el mes en curso está incompleto.</p>
+    <div class="legend"><span><span class="sw" style="background:var(--s1)"></span>Instalaciones completas</span><span><span class="sw" style="background:var(--s2)"></span>Instalaciones reportadas</span></div>
+    <div class="chart" id="gCuadro"></div>
+    <div class="tw" style="margin-top:12px"><table id="tCuadro"></table></div>
+  </section>
 
   <section id="meses">
     <div class="grid2">
@@ -376,6 +384,46 @@ function dibujarMeses() {
     rows, completar(sumar(D.distritos, () => 'T')[0]));
 }
 
+function dibujarCuadro() {
+  const rows = D.porMes, cont = document.getElementById('gCuadro'); cont.replaceChildren();
+  const W = Math.max(280, cont.clientWidth), H = 270, m = { t: 22, r: 8, b: 38, l: 8 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const x0 = d3.scaleBand(rows.map(r => r.clave), [0, iw]).paddingInner(0.25).paddingOuter(0.1);
+  const series = [['inst_completas', 'Instalaciones completas', C.s1], ['inst_reportadas', 'Instalaciones reportadas', C.s2]];
+  const x1 = d3.scaleBand(series.map(s => s[0]), [0, x0.bandwidth()]).paddingInner(0.08);
+  const y = d3.scaleLinear([0, d3.max(rows, r => r.inst_completas) * 1.1 || 1], [ih, 0]);
+  const svg = d3.select(cont).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Instalaciones completas y reportadas por mes');
+  const g = svg.append('g').attr('transform', `translate(${m.l},${m.t})`);
+  g.append('line').attr('x1', 0).attr('x2', iw).attr('y1', ih).attr('y2', ih).style('stroke', 'var(--axis)');
+  g.append('g').attr('class', 'axis').attr('transform', `translate(0,${ih})`).call(d3.axisBottom(x0).tickSize(0).tickPadding(8).tickFormat(fm))
+    .call(a => a.select('path').remove())
+    .selectAll('.tick text').filter(c => c >= D.actual).append('tspan').attr('x', 0).attr('dy', '1.2em').text('en curso');
+  const tip = nuevoTip(cont);
+  rows.forEach(r => {
+    const gx = g.append('g').attr('transform', `translate(${x0(r.clave)},0)`);
+    series.forEach(([k, nombre, color]) => {
+      const v = r[k], bx = x1(k), bw = x1.bandwidth();
+      gx.append('path').attr('d', `M${bx},${ih}V${y(v) + 4}q0,-4 4,-4h${Math.max(0, bw - 8)}q4,0 4,4V${ih}Z`).style('fill', color).style('opacity', r.clave >= D.actual ? 0.55 : 1);
+      gx.append('text').attr('x', bx + bw / 2).attr('y', y(v) - 6).attr('text-anchor', 'middle').style('font-size', '12px').style('font-variant-numeric', 'tabular-nums').style('fill', 'var(--fg)').text(n(v));
+    });
+    gx.append('rect').attr('width', x0.bandwidth()).attr('height', ih).attr('fill', 'transparent')
+      .on('pointermove', ev => { const [px, py] = d3.pointer(ev, cont); mostrarTip(cont, tip, px, py, fm(r.clave), [['Inst. asignadas', n(r.inst_total)], ['Completas', n(r.inst_completas)], ['Reportadas', n(r.inst_reportadas)], ['% reportadas', p(r.pct_reportadas)], ['Efectividad', p(r.efectividad)]]); })
+      .on('pointerleave', () => { tip.hidden = true; });
+  });
+  const cambio = (r, i, k) => { const a = rows[i - 1]; if (!a || !a[k]) return '—'; if (r.clave >= D.actual) return 'mes incompleto'; const v = Math.round((r[k] - a[k]) / a[k] * 1000) / 10; return (v > 0 ? '+' : '') + d3.format('.1f')(v) + ' %'; };
+  const filas = rows.map((r, i) => ({ ...r, _i: i }));
+  const total = completar(sumar(D.distritos, () => 'T')[0]);
+  tabla(document.getElementById('tCuadro'), [
+    ['Mes', r => r._i == null ? 'Total' : fm(r.clave) + (r.clave >= D.actual ? ' (en curso)' : '')],
+    ['Inst. asignadas', r => n(r.inst_total)],
+    ['Inst. completas', r => n(r.inst_completas)],
+    ['vs mes anterior', r => r._i == null ? '' : cambio(r, r._i, 'inst_completas')],
+    ['Inst. reportadas', r => n(r.inst_reportadas)],
+    ['vs mes anterior', r => r._i == null ? '' : cambio(r, r._i, 'inst_reportadas')],
+    ['% reportadas', r => p(r.pct_reportadas)],
+  ], filas, total);
+}
+
 function dibujarSemanas() {
   const rows = D.semanas, xs = rows.map(r => r.semana), cont = document.getElementById('gSem');
   const hoy = new Date().toISOString().slice(0, 10), ult = rows[rows.length - 1];
@@ -495,7 +543,7 @@ function dibujarMotivos() {
   });
 }
 
-function todo() { dibujarMeses(); dibujarSemanas(); dibujarHeat(); dibujarDistritos(); dibujarTecnicos(); dibujarCruce(); dibujarMotivos(); }
+function todo() { dibujarCuadro(); dibujarMeses(); dibujarSemanas(); dibujarHeat(); dibujarDistritos(); dibujarTecnicos(); dibujarCruce(); dibujarMotivos(); }
 
 function iniciar(nombre) {
   document.querySelectorAll('select[data-mes]').forEach(s => {
@@ -512,7 +560,7 @@ function iniciar(nombre) {
   dibujarCabecera(nombre);
   todo();
   let ancho = window.innerWidth;
-  window.addEventListener('resize', () => { if (Math.abs(window.innerWidth - ancho) < 30) return; ancho = window.innerWidth; dibujarMeses(); dibujarSemanas(); dibujarHeat(); dibujarTecnicos(); dibujarMotivos(); });
+  window.addEventListener('resize', () => { if (Math.abs(window.innerWidth - ancho) < 30) return; ancho = window.innerWidth; dibujarCuadro(); dibujarMeses(); dibujarSemanas(); dibujarHeat(); dibujarTecnicos(); dibujarMotivos(); });
 }
 
 async function entrar(dni, silencioso) {
