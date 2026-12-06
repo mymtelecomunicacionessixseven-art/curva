@@ -55,6 +55,10 @@ th:first-child,td:first-child{text-align:left}
 th{color:var(--muted);font-weight:600;position:sticky;top:0;background:var(--panel)}
 tr.tot td{font-weight:600;border-top:2px solid var(--line)}
 td.sec{text-align:left}
+th.ord{cursor:pointer;user-select:none}
+th.ord:hover{color:var(--fg)}
+th.ord[data-dir="1"]::after{content:" ▲";color:var(--s1)}
+th.ord[data-dir="-1"]::after{content:" ▼";color:var(--s1)}
 table.matriz th,table.matriz td{padding:6px 6px}
 table.matriz th:first-child,table.matriz td:first-child{position:sticky;left:0;background:var(--panel);z-index:1}
 table.matriz th.g{text-align:center;color:var(--fg);border-left:1px solid var(--line)}
@@ -160,6 +164,7 @@ details li{margin:4px 0}
     <div class="tw"><table id="tDist"></table></div>
     <h2 style="margin-top:20px">Tiempo promedio por instalación por distrito</h2>
     <p class="sub">Desde que el técnico marca «EN DOMICILIO» hasta que marca «COMPLETO» en el aplicativo, en el mes elegido arriba. Entre paréntesis, cuántas instalaciones se pudieron medir; con menos de 5 el promedio es poco confiable (barra clara). La línea es el promedio general.</p>
+    <div class="ctrl"><label for="sOrdTiempo">Ordenar por</label><select id="sOrdTiempo" data-ord-tiempo></select></div>
     <div class="chart" id="gTiempo"></div>
   </section>
 
@@ -168,10 +173,24 @@ details li{margin:4px 0}
     <div class="ctrl"><label for="sMesTec">Mes</label><select id="sMesTec" data-mes></select></div>
     <p class="sub">«Sin asignar» son órdenes reportadas o retiradas antes de tener técnico. Toca un técnico para ver sus distritos.</p>
     <div class="legend"><span><span class="sw" style="background:var(--s1)"></span>Completas</span><span><span class="sw" style="background:var(--s2)"></span>Reportadas</span><span><span class="sw" style="background:var(--s4)"></span>Pendientes / retiradas</span></div>
+    <div class="ctrl"><label for="sOrdTec">Ordenar por</label><select id="sOrdTec">
+      <option value="inst_completas">Más completas</option>
+      <option value="inst_total">Más asignadas</option>
+      <option value="inst_reportadas">Más reportadas</option>
+      <option value="pct_reportadas">Mayor % de reportadas</option>
+      <option value="efectividad">Mayor efectividad</option>
+      <option value="-efectividad">Menor efectividad</option>
+      <option value="por_dia">Más inst. por día</option>
+      <option value="t_prom">Mayor tiempo por instalación</option>
+      <option value="-t_prom">Menor tiempo por instalación</option>
+      <option value="averias_total">Más averías</option>
+      <option value="nombre">Nombre (A–Z)</option>
+    </select></div>
     <div class="chart" id="gTec"></div>
     <div class="tw" style="margin-top:12px"><table id="tTec"></table></div>
     <h2 style="margin-top:20px">Tiempo promedio por instalación por técnico</h2>
     <p class="sub">Desde que el técnico marca «EN DOMICILIO» hasta que marca «COMPLETO», en el mes elegido arriba. Entre paréntesis, cuántas instalaciones se pudieron medir; con menos de 5 el promedio es poco confiable (barra clara). La línea es el promedio general. Toca un técnico para ver sus distritos.</p>
+    <div class="ctrl"><label for="sOrdTiempoTec">Ordenar por</label><select id="sOrdTiempoTec" data-ord-tiempo></select></div>
     <div class="chart" id="gTiempoTec"></div>
   </section>
 
@@ -198,6 +217,7 @@ details li{margin:4px 0}
       <li><b>Fuente:</b> órdenes de la Torre MyM desde el 11 de agosto de 2026 hasta la fecha de corte. Cada orden cuenta en el mes y la semana de su fecha actual en la Torre (si se reprogramó, donde quedó) y para el técnico que la tiene asignada hoy.</li>
       <li><b>Instalación:</b> INSTALACION o INSTALACION+OTT. <b>Avería:</b> AVERIA, AVERIA INFANCIA o AVERIA RECABLEADO. Traslados, rutinas y cambios de equipo no entran.</li>
       <li><b>Reportada:</b> estado actual REPORTADO (no se pudo ejecutar). Si luego se completó, cuenta como completa. <b>Pendientes:</b> órdenes aún abiertas; en el mes en curso incluye las ya agendadas.</li>
+      <li><b>Ordenar:</b> toca el encabezado de cualquier columna de una tabla para ordenarla (otra vez para invertir el orden, ▲/▼); la fila Total queda al final. Los gráficos de técnicos y de tiempos tienen su selector «Ordenar por».</li>
       <li><b>Tiempo promedio por instalación:</b> minutos entre el último «EN DOMICILIO» y el «COMPLETO» que marca el técnico en el aplicativo, en instalaciones completas. Solo se mide si ambos son del mismo día y duran entre 10 min y 10 h; las que no tienen esas marcas no entran (columna «Inst. medidas»). No incluye el traslado.</li>
       <li><b>Efectividad:</b> completas ÷ (completas + reportadas + retiradas/anuladas). No cuenta pendientes.</li>
       <li><b>Inst. por día:</b> instalaciones completas ÷ días en que hubo al menos un cierre (por técnico: días en que ese técnico cerró alguna orden).</li>
@@ -366,11 +386,52 @@ function tabla(t, cols, filas, total) {
   filas.forEach(r => {
     const tr = el('tr');
     if (r._click) { tr.style.cursor = 'pointer'; tr.addEventListener('click', r._click); }
-    cols.forEach(c => tr.append(el('td', { text: c[1](r) })));
+    cols.forEach(c => tr.append(el('td', c[2] ? { text: c[1](r), 'data-v': c[2](r) } : { text: c[1](r) })));
     tb.append(tr);
   });
   if (total) { const tr = el('tr', { class: 'tot' }); cols.forEach((c, i) => tr.append(el('td', { text: i === 0 ? 'Total' : c[1](total) }))); tb.append(tr); }
   t.append(tb);
+  ordenable(t);
+}
+
+// ───────── Ordenar tablas tocando el encabezado ─────────
+// El orden elegido se recuerda por tabla y se vuelve a aplicar cuando la tabla se redibuja (cambio de mes, filtro…).
+const ORDEN = {};
+function valorCelda(s) {
+  s = (s || '').trim();
+  if (!s || s === '—' || s === 'mes incompleto') return null;
+  let m = s.match(/^(\d+) h (\d+) min$/); if (m) return +m[1] * 60 + +m[2];
+  m = s.match(/^(\d+) min$/); if (m) return +m[1];
+  const v = s.replace(/,/g, '').replace(/\s*%$/, '').replace('−', '-').replace(/^\+/, '');
+  return /^-?\d+(\.\d+)?$/.test(v) ? +v : s;
+}
+function ordenable(t) {
+  const filasH = t.tHead ? t.tHead.rows : [];
+  if (!filasH.length || !t.id) return;
+  const ths = [...filasH[filasH.length - 1].cells];
+  ths.forEach((th, i) => {
+    th.classList.add('ord'); th.title = 'Toca para ordenar';
+    th.addEventListener('click', () => {
+      const o = ORDEN[t.id], b = t.tBodies[0] && [...t.tBodies[0].rows].find(r => !r.classList.contains('tot'));
+      const texto = b && b.cells[i] && b.cells[i].dataset.v == null && typeof valorCelda(b.cells[i].textContent) === 'string';
+      ORDEN[t.id] = { col: i, dir: o && o.col === i ? -o.dir : (texto ? 1 : -1) };
+      aplicarOrden(t);
+    });
+  });
+  aplicarOrden(t);
+}
+function aplicarOrden(t) {
+  const filasH = t.tHead.rows, ths = [...filasH[filasH.length - 1].cells], o = ORDEN[t.id];
+  ths.forEach((th, i) => th.dataset.dir = o && o.col === i ? o.dir : '');
+  const tb = t.tBodies[0]; if (!o || !tb) return;
+  const todas = [...tb.rows], tot = todas.filter(r => r.classList.contains('tot'));
+  const filas = todas.filter(r => !r.classList.contains('tot')).map(r => { const c = r.cells[o.col]; return { r, v: c && c.dataset.v != null ? c.dataset.v : valorCelda(c?.textContent) }; });
+  filas.sort((a, b) => {
+    if (a.v == null || b.v == null) return (a.v == null) - (b.v == null);  // vacíos siempre al final
+    if (typeof a.v === 'number' && typeof b.v === 'number') return (a.v - b.v) * o.dir;
+    return String(a.v).localeCompare(String(b.v), 'es') * o.dir;
+  });
+  tb.append(...filas.map(f => f.r), ...tot);
 }
 const COLS_INST = [
   ['Inst. asignadas', r => n(r.inst_total)], ['Completas', r => n(r.inst_completas)], ['Reportadas', r => n(r.inst_reportadas)],
@@ -411,7 +472,7 @@ function dibujarMeses() {
     titulo: fm, extra: m => { const r = rows.find(q => q.clave === m); return [['Inst. asignadas', n(r.inst_total)], ['Pendientes', n(r.inst_pendientes)]]; } });
   lineas(document.getElementById('gPct'), { xs, xf: fm, yf: v => d3.format('.0f')(v) + ' %', yMax: 100, parcial, aria: 'Efectividad y porcentaje de reportadas por mes',
     series: [{ nombre: 'Efectividad', color: C.s1, valores: mk('efectividad') }, { nombre: '% reportadas', color: C.s2, valores: mk('pct_reportadas') }], titulo: fm });
-  tabla(document.getElementById('tMes'), [['Mes', r => fm(r.clave)], ...COLS_INST, ['% reportadas', r => p(r.pct_reportadas)], ['Inst. por día', r => f1(r.por_dia)], ...COLS_AV, ['Averías por 100 inst.', r => f1(r.averias_por_100)]],
+  tabla(document.getElementById('tMes'), [['Mes', r => fm(r.clave), r => r.clave], ...COLS_INST, ['% reportadas', r => p(r.pct_reportadas)], ['Inst. por día', r => f1(r.por_dia)], ...COLS_AV, ['Averías por 100 inst.', r => f1(r.averias_por_100)]],
     rows, completar(sumar(D.distritos, () => 'T')[0]));
 }
 
@@ -451,7 +512,7 @@ function dibujarCuadro() {
   const filas = rows.map((r, i) => ({ ...r, _i: i, t_prom: tiempoDe(tM, r.clave).prom }));
   const total = completar(sumar(D.distritos.filter(r => !dist || r.distrito === dist), () => 'T')[0] || Object.assign({}, ...CAMPOS.map(c => ({ [c]: 0 }))));
   tabla(document.getElementById('tCuadro'), [
-    ['Mes', r => r._i == null ? 'Total' : fm(r.clave) + (r.clave >= D.actual ? ' (en curso)' : '')],
+    ['Mes', r => r._i == null ? 'Total' : fm(r.clave) + (r.clave >= D.actual ? ' (en curso)' : ''), r => r.clave],
     ['Inst. asignadas', r => n(r.inst_total)],
     ['Inst. completas', r => n(r.inst_completas)],
     ['vs mes anterior', r => r._i == null ? '' : cambio(r, r._i, 'inst_completas')],
@@ -492,6 +553,7 @@ function dibujarCuadroDist(sel) {
   const tot = fila('Total', k => porMes.get(k), completar(sumar(D.distritos, () => 'T')[0]), 'tot', tTo);
   tot.style.cursor = 'default'; tb.append(tot);
   t.append(tb);
+  ordenable(t);
   if (D.meses.some(k => k >= D.actual)) t.append(el('caption', { text: '* mes en curso, incompleto', style: 'caption-side:bottom;text-align:left;font-size:12px;color:var(--muted);padding-top:6px' }));
 }
 
@@ -505,7 +567,7 @@ function dibujarSemanas() {
     series: [{ nombre: 'Inst. completas', color: C.s1, valores: mk('inst_completas') }, { nombre: 'Inst. reportadas', color: C.s2, valores: mk('inst_reportadas') }, { nombre: 'Averías', color: C.s3, valores: mk('averias_total') }],
     titulo: s => { const r = rows.find(q => q.semana === s); return 'Semana del ' + fDia(s) + ' al ' + fDia(r.hasta); },
     extra: s => { const r = rows.find(q => q.semana === s); return [['Efectividad', p(r.efectividad)], ['Inst. por día', f1(r.por_dia)]]; } });
-  tabla(document.getElementById('tSem'), [['Semana', r => fDia(r.semana) + ' – ' + fDia(r.hasta)], ...COLS_INST, ['Inst. por día', r => f1(r.por_dia)], ...COLS_AV], rows.slice().reverse());
+  tabla(document.getElementById('tSem'), [['Semana', r => fDia(r.semana) + ' – ' + fDia(r.hasta), r => r.semana], ...COLS_INST, ['Inst. por día', r => f1(r.por_dia)], ...COLS_AV], rows.slice().reverse());
 }
 
 function dibujarHeat() {
@@ -553,7 +615,9 @@ function dibujarDistritos() {
 // Barras de tiempo promedio por instalación (distritos o técnicos), de mayor a menor, con línea del promedio general
 function dibujarTiempo(id, tD, tTot, aria, alTocar) {
   const cont = document.getElementById(id); cont.replaceChildren();
-  const rows = [...tD].map(([d, t]) => ({ d, ...t })).filter(r => r.medidas).sort((a, b) => b.prom - a.prom);
+  const ord = document.getElementById(id === 'gTiempo' ? 'sOrdTiempo' : 'sOrdTiempoTec').value;
+  const rows = [...tD].map(([d, t]) => ({ d, ...t })).filter(r => r.medidas).sort((a, b) =>
+    ord === 'menor' ? a.prom - b.prom : ord === 'medidas' ? b.medidas - a.medidas || b.prom - a.prom : ord === 'nombre' ? a.d.localeCompare(b.d, 'es') : b.prom - a.prom);
   if (!rows.length) { cont.append(el('p', { class: 'sub', text: 'No hay instalaciones con tiempo medido en este mes.' })); return; }
   const W = Math.max(280, cont.clientWidth), bh = 24, labW = Math.min(200, W * 0.4), valW = 110;
   const x = d3.scaleLinear([0, d3.max(rows, r => r.prom)], [0, W - labW - valW]);
@@ -584,6 +648,14 @@ function dibujarTecnicos() {
   const tT = tiempos(enMes, r => r.tecnico), tTot = tiempoDe(tiempos(enMes), 'T');
   filas.forEach(r => { const t = tiempoDe(tT, r.clave); r.t_prom = t.prom; r.t_med = t.medidas; });
   dibujarTiempo('gTiempoTec', tT, tTot, 'Tiempo promedio por instalación por técnico', t => irCruce(mes, '', t));
+  // Orden elegido en «Ordenar por» (gráfico y tabla); «Sin asignar» siempre al final
+  const ord = document.getElementById('sOrdTec').value, k = ord.replace('-', ''), sg = ord.startsWith('-') ? -1 : 1;
+  filas.sort((a, c) => {
+    if ((a.clave === 'SIN ASIGNAR') !== (c.clave === 'SIN ASIGNAR')) return (a.clave === 'SIN ASIGNAR') - (c.clave === 'SIN ASIGNAR');
+    if (k === 'nombre') return a.clave.localeCompare(c.clave, 'es');
+    if (a[k] == null || c[k] == null) return (a[k] == null) - (c[k] == null);
+    return sg * (c[k] - a[k]) || c.inst_completas - a.inst_completas;
+  });
   tabla(document.getElementById('tTec'), [['Técnico', r => r.clave], ...COLS_INST, ['Días con cierre', r => n(r.dias_con_completas)], ['Inst. por día', r => f1(r.por_dia)], ['Tiempo prom. inst.', r => fT(r.t_prom)], ['Inst. medidas', r => n(r.t_med)], ['Averías', r => n(r.averias_total)], ['Av. completas', r => n(r.averias_completas)], ['Av. infancia', r => n(r.averias_infancia)]], filas);
   // Barras apiladas
   const cont = document.getElementById('gTec'); cont.replaceChildren();
@@ -661,6 +733,11 @@ function iniciar(nombre) {
   });
   opciones(document.getElementById('sDistCuadro'), sumar(D.distritos, r => r.distrito).filter(r => r.inst_total).map(r => r.clave).sort(), 'Todos los distritos');
   document.getElementById('sDistCuadro').addEventListener('change', dibujarCuadro);
+  document.querySelectorAll('select[data-ord-tiempo]').forEach(s => s.replaceChildren(
+    new Option('Mayor tiempo', 'mayor'), new Option('Menor tiempo', 'menor'), new Option('Más instalaciones medidas', 'medidas'), new Option('Nombre (A–Z)', 'nombre')));
+  document.getElementById('sOrdTiempo').addEventListener('change', dibujarDistritos);
+  document.getElementById('sOrdTiempoTec').addEventListener('change', dibujarTecnicos);
+  document.getElementById('sOrdTec').addEventListener('change', () => { delete ORDEN.tTec; dibujarTecnicos(); });
   document.getElementById('sMesDist').addEventListener('change', dibujarDistritos);
   document.getElementById('sMesTec').addEventListener('change', dibujarTecnicos);
   document.getElementById('sMesCruce').addEventListener('change', dibujarCruce);
