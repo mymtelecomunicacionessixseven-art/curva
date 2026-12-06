@@ -55,6 +55,12 @@ th:first-child,td:first-child{text-align:left}
 th{color:var(--muted);font-weight:600;position:sticky;top:0;background:var(--panel)}
 tr.tot td{font-weight:600;border-top:2px solid var(--line)}
 td.sec{text-align:left}
+table.matriz th,table.matriz td{padding:6px 6px}
+table.matriz th:first-child,table.matriz td:first-child{position:sticky;left:0;background:var(--panel);z-index:1}
+table.matriz th.g{text-align:center;color:var(--fg);border-left:1px solid var(--line)}
+table.matriz .bl{border-left:1px solid var(--line)}
+table.matriz tbody tr{cursor:pointer}
+table.matriz tbody tr.sel td{background:var(--line)}
 details{font-size:13px;color:var(--muted)}
 details summary{cursor:pointer;color:var(--fg);font-weight:600}
 details li{margin:4px 0}
@@ -96,11 +102,15 @@ details li{margin:4px 0}
   <div class="tiles" id="tiles"></div>
 
   <section id="cuadro" class="card">
-    <h2>Instalaciones y reportadas por mes</h2>
-    <p class="sub">Cantidad de instalaciones completas y de instalaciones reportadas en cada mes. Agosto empieza el día 11; el mes en curso está incompleto.</p>
+    <h2>Instalaciones y reportadas por mes y distrito</h2>
+    <p class="sub">Cantidad de instalaciones completas y de instalaciones reportadas en cada mes. Agosto empieza el día 11; el mes en curso está incompleto. Elige un distrito o toca una fila de la tabla de abajo.</p>
+    <div class="ctrl"><label for="sDistCuadro">Distrito</label><select id="sDistCuadro"></select></div>
     <div class="legend"><span><span class="sw" style="background:var(--s1)"></span>Instalaciones completas</span><span><span class="sw" style="background:var(--s2)"></span>Instalaciones reportadas</span></div>
     <div class="chart" id="gCuadro"></div>
     <div class="tw" style="margin-top:12px"><table id="tCuadro"></table></div>
+    <h3 style="margin:22px 0 4px;font-size:15px">Por distrito y mes</h3>
+    <p class="sub">Comp. = instalaciones completas; Rep. = instalaciones reportadas. Ordenado por completas de todo el período.</p>
+    <div class="tw"><table id="tCuadroDist" class="matriz"></table></div>
   </section>
 
   <section id="meses">
@@ -385,7 +395,12 @@ function dibujarMeses() {
 }
 
 function dibujarCuadro() {
-  const rows = D.porMes, cont = document.getElementById('gCuadro'); cont.replaceChildren();
+  const dist = document.getElementById('sDistCuadro').value;
+  const rows = !dist ? D.porMes : (() => {
+    const m = new Map(sumar(D.distritos.filter(r => r.distrito === dist), r => r.mes).map(o => [o.clave, o]));
+    return D.meses.map(k => m.get(k) || completar(Object.assign({ clave: k }, ...CAMPOS.map(c => ({ [c]: 0 })))));
+  })();
+  const cont = document.getElementById('gCuadro'); cont.replaceChildren();
   const W = Math.max(280, cont.clientWidth), H = 270, m = { t: 22, r: 8, b: 38, l: 8 };
   const iw = W - m.l - m.r, ih = H - m.t - m.b;
   const x0 = d3.scaleBand(rows.map(r => r.clave), [0, iw]).paddingInner(0.25).paddingOuter(0.1);
@@ -412,7 +427,7 @@ function dibujarCuadro() {
   });
   const cambio = (r, i, k) => { const a = rows[i - 1]; if (!a || !a[k]) return '—'; if (r.clave >= D.actual) return 'mes incompleto'; const v = Math.round((r[k] - a[k]) / a[k] * 1000) / 10; return (v > 0 ? '+' : '') + d3.format('.1f')(v) + ' %'; };
   const filas = rows.map((r, i) => ({ ...r, _i: i }));
-  const total = completar(sumar(D.distritos, () => 'T')[0]);
+  const total = completar(sumar(D.distritos.filter(r => !dist || r.distrito === dist), () => 'T')[0] || Object.assign({}, ...CAMPOS.map(c => ({ [c]: 0 }))));
   tabla(document.getElementById('tCuadro'), [
     ['Mes', r => r._i == null ? 'Total' : fm(r.clave) + (r.clave >= D.actual ? ' (en curso)' : '')],
     ['Inst. asignadas', r => n(r.inst_total)],
@@ -422,6 +437,38 @@ function dibujarCuadro() {
     ['vs mes anterior', r => r._i == null ? '' : cambio(r, r._i, 'inst_reportadas')],
     ['% reportadas', r => p(r.pct_reportadas)],
   ], filas, total);
+  dibujarCuadroDist(dist);
+}
+
+function dibujarCuadroDist(sel) {
+  const t = document.getElementById('tCuadroDist'); t.replaceChildren();
+  const porMD = new Map(sumar(D.distritos, r => r.mes + '|' + r.distrito).map(o => [o.clave, o]));
+  const porMes = new Map(D.porMes.map(o => [o.clave, o]));
+  const dists = sumar(D.distritos, r => r.distrito).filter(r => r.inst_total).sort((a, b) => b.inst_completas - a.inst_completas || b.inst_total - a.inst_total);
+  const nombreMes = k => fm(k) + (k >= D.actual ? '*' : '');
+  t.append(el('thead', {},
+    el('tr', {}, el('th', { text: '' }), ...D.meses.map(k => el('th', { class: 'g', colspan: 2, text: nombreMes(k) })), el('th', { class: 'g', colspan: 3, text: 'Total' })),
+    el('tr', {}, el('th', { text: 'Distrito' }), ...D.meses.flatMap(() => [el('th', { class: 'bl', text: 'Comp.' }), el('th', { text: 'Rep.' })]), el('th', { class: 'bl', text: 'Comp.' }), el('th', { text: 'Rep.' }), el('th', { text: '% rep.' }))));
+  const fila = (nombre, celdaMes, tot, clase) => {
+    const tr = el('tr', clase ? { class: clase } : {}, el('td', { text: nombre }));
+    D.meses.forEach(k => { const o = celdaMes(k); tr.append(el('td', { class: 'bl', text: o ? n(o.inst_completas) : '—' }), el('td', { text: o ? n(o.inst_reportadas) : '—' })); });
+    tr.append(el('td', { class: 'bl', text: n(tot.inst_completas) }), el('td', { text: n(tot.inst_reportadas) }), el('td', { text: p(tot.pct_reportadas) }));
+    return tr;
+  };
+  const tb = el('tbody');
+  dists.forEach(d => {
+    const tr = fila(d.clave, k => porMD.get(k + '|' + d.clave), d, d.clave === sel ? 'sel' : '');
+    tr.title = 'Ver ' + d.clave + ' en el gráfico';
+    tr.addEventListener('click', () => {
+      const s = document.getElementById('sDistCuadro'); s.value = s.value === d.clave ? '' : d.clave;
+      dibujarCuadro(); document.getElementById('cuadro').scrollIntoView({ behavior: 'smooth' });
+    });
+    tb.append(tr);
+  });
+  const tot = fila('Total', k => porMes.get(k), completar(sumar(D.distritos, () => 'T')[0]), 'tot');
+  tot.style.cursor = 'default'; tb.append(tot);
+  t.append(tb);
+  if (D.meses.some(k => k >= D.actual)) t.append(el('caption', { text: '* mes en curso, incompleto', style: 'caption-side:bottom;text-align:left;font-size:12px;color:var(--muted);padding-top:6px' }));
 }
 
 function dibujarSemanas() {
@@ -550,6 +597,8 @@ function iniciar(nombre) {
     s.replaceChildren(new Option('Todo el período', 'TOTAL'), ...D.meses.slice().reverse().map(m => new Option(fm(m), m)));
     s.value = D.mesKpi;
   });
+  opciones(document.getElementById('sDistCuadro'), sumar(D.distritos, r => r.distrito).filter(r => r.inst_total).map(r => r.clave).sort(), 'Todos los distritos');
+  document.getElementById('sDistCuadro').addEventListener('change', dibujarCuadro);
   document.getElementById('sMesDist').addEventListener('change', dibujarDistritos);
   document.getElementById('sMesTec').addEventListener('change', dibujarTecnicos);
   document.getElementById('sMesCruce').addEventListener('change', dibujarCruce);
