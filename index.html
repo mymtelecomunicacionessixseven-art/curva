@@ -170,6 +170,9 @@ details li{margin:4px 0}
     <div class="legend"><span><span class="sw" style="background:var(--s1)"></span>Completas</span><span><span class="sw" style="background:var(--s2)"></span>Reportadas</span><span><span class="sw" style="background:var(--s4)"></span>Pendientes / retiradas</span></div>
     <div class="chart" id="gTec"></div>
     <div class="tw" style="margin-top:12px"><table id="tTec"></table></div>
+    <h2 style="margin-top:20px">Tiempo promedio por instalación por técnico</h2>
+    <p class="sub">Desde que el técnico marca «EN DOMICILIO» hasta que marca «COMPLETO», en el mes elegido arriba. Entre paréntesis, cuántas instalaciones se pudieron medir; con menos de 5 el promedio es poco confiable (barra clara). La línea es el promedio general. Toca un técnico para ver sus distritos.</p>
+    <div class="chart" id="gTiempoTec"></div>
   </section>
 
   <section id="cruce" class="card">
@@ -544,16 +547,17 @@ function dibujarDistritos() {
   filas.forEach(r => { const t = tiempoDe(tD, r.clave); r.t_prom = t.prom; r.t_med = t.medidas; });
   const total = completar(sumar(filtrarMes(D.distritos, mes), () => 'T')[0] || {}); total.t_prom = tTot.prom; total.t_med = tTot.medidas;
   tabla(document.getElementById('tDist'), [['Distrito', r => r.clave], ...COLS_INST, ['Tiempo prom. inst.', r => fT(r.t_prom)], ['Inst. medidas', r => n(r.t_med)], ...COLS_AV], filas, total);
-  dibujarTiempo(mes, tD, tTot);
+  dibujarTiempo('gTiempo', tD, tTot, 'Tiempo promedio por instalación por distrito', d => irCruce(mes, d, ''));
 }
 
-function dibujarTiempo(mes, tD, tTot) {
-  const cont = document.getElementById('gTiempo'); cont.replaceChildren();
+// Barras de tiempo promedio por instalación (distritos o técnicos), de mayor a menor, con línea del promedio general
+function dibujarTiempo(id, tD, tTot, aria, alTocar) {
+  const cont = document.getElementById(id); cont.replaceChildren();
   const rows = [...tD].map(([d, t]) => ({ d, ...t })).filter(r => r.medidas).sort((a, b) => b.prom - a.prom);
   if (!rows.length) { cont.append(el('p', { class: 'sub', text: 'No hay instalaciones con tiempo medido en este mes.' })); return; }
   const W = Math.max(280, cont.clientWidth), bh = 24, labW = Math.min(200, W * 0.4), valW = 110;
   const x = d3.scaleLinear([0, d3.max(rows, r => r.prom)], [0, W - labW - valW]);
-  const svg = d3.select(cont).append('svg').attr('width', W).attr('height', rows.length * bh + 8).attr('role', 'img').attr('aria-label', 'Tiempo promedio por instalación por distrito');
+  const svg = d3.select(cont).append('svg').attr('width', W).attr('height', rows.length * bh + 8).attr('role', 'img').attr('aria-label', aria);
   const tip = nuevoTip(cont), maxC = Math.floor((labW - 8) / 6.6);
   if (tTot.prom != null) {
     const xx = labW + x(tTot.prom);
@@ -566,7 +570,8 @@ function dibujarTiempo(mes, tD, tTot) {
     g.append('text').attr('class', 'lbl').attr('x', labW + x(r.prom) + 6).attr('y', yy + bh / 2 + 4).text(fT(r.prom) + ' (' + r.medidas + ')');
     g.append('rect').attr('x', 0).attr('y', yy).attr('width', W).attr('height', bh).attr('fill', 'transparent')
       .on('pointermove', ev => { const [px, py] = d3.pointer(ev, cont); mostrarTip(cont, tip, px, py, r.d, [['Tiempo promedio', fT(r.prom)], ['Inst. medidas', n(r.medidas)], ['Promedio general', fT(tTot.prom)]]); })
-      .on('pointerleave', () => { tip.hidden = true; });
+      .on('pointerleave', () => { tip.hidden = true; })
+      .style('cursor', 'pointer').on('click', () => alTocar(r.d));
   });
 }
 
@@ -575,7 +580,11 @@ function dibujarTecnicos() {
   const filas = sumar(filtrarMes(D.tecnicos, mes), r => r.tecnico, ['dias_con_completas']).filter(r => r.inst_total || r.averias_total)
     .sort((a, b) => (a.clave === 'SIN ASIGNAR') - (b.clave === 'SIN ASIGNAR') || b.inst_completas - a.inst_completas || b.averias_total - a.averias_total);
   filas.forEach(r => r._click = () => irCruce(mes, '', r.clave));
-  tabla(document.getElementById('tTec'), [['Técnico', r => r.clave], ...COLS_INST, ['Días con cierre', r => n(r.dias_con_completas)], ['Inst. por día', r => f1(r.por_dia)], ['Averías', r => n(r.averias_total)], ['Av. completas', r => n(r.averias_completas)], ['Av. infancia', r => n(r.averias_infancia)]], filas);
+  const enMes = r => mes === 'TOTAL' || r.mes === mes;
+  const tT = tiempos(enMes, r => r.tecnico), tTot = tiempoDe(tiempos(enMes), 'T');
+  filas.forEach(r => { const t = tiempoDe(tT, r.clave); r.t_prom = t.prom; r.t_med = t.medidas; });
+  dibujarTiempo('gTiempoTec', tT, tTot, 'Tiempo promedio por instalación por técnico', t => irCruce(mes, '', t));
+  tabla(document.getElementById('tTec'), [['Técnico', r => r.clave], ...COLS_INST, ['Días con cierre', r => n(r.dias_con_completas)], ['Inst. por día', r => f1(r.por_dia)], ['Tiempo prom. inst.', r => fT(r.t_prom)], ['Inst. medidas', r => n(r.t_med)], ['Averías', r => n(r.averias_total)], ['Av. completas', r => n(r.averias_completas)], ['Av. infancia', r => n(r.averias_infancia)]], filas);
   // Barras apiladas
   const cont = document.getElementById('gTec'); cont.replaceChildren();
   const b = filas.filter(r => r.inst_total > 0);
@@ -591,7 +600,7 @@ function dibujarTecnicos() {
     [[r.inst_completas, C.s1], [r.inst_reportadas, C.s2], [r.inst_retiradas + r.inst_pendientes, C.s4]].forEach(([v, c]) => { if (!v) return; const w = x(v); svg.append('rect').attr('x', x0).attr('y', yy + 5).attr('width', Math.max(1, w - 2)).attr('height', bh - 10).attr('rx', 2).style('fill', c); x0 += w; });
     svg.append('text').attr('class', 'lbl').attr('x', x0 + 6).attr('y', yy + bh / 2 + 4).text(n(r.inst_completas) + ' / ' + n(r.inst_total));
     svg.append('rect').attr('x', 0).attr('y', yy).attr('width', W).attr('height', bh).attr('fill', 'transparent').style('cursor', 'pointer')
-      .on('pointermove', ev => { const [px, py] = d3.pointer(ev, cont); mostrarTip(cont, tip, px, py, r.clave, [['Inst. asignadas', n(r.inst_total)], ['Completas', n(r.inst_completas)], ['Reportadas', n(r.inst_reportadas)], ['Pendientes / retiradas', n(r.inst_pendientes + r.inst_retiradas)], ['Efectividad', p(r.efectividad)], ['Inst. por día', f1(r.por_dia)], ['Averías', n(r.averias_total)]]); })
+      .on('pointermove', ev => { const [px, py] = d3.pointer(ev, cont); mostrarTip(cont, tip, px, py, r.clave, [['Inst. asignadas', n(r.inst_total)], ['Completas', n(r.inst_completas)], ['Reportadas', n(r.inst_reportadas)], ['Pendientes / retiradas', n(r.inst_pendientes + r.inst_retiradas)], ['Efectividad', p(r.efectividad)], ['Inst. por día', f1(r.por_dia)], ['Tiempo prom. inst.', fT(r.t_prom)], ['Averías', n(r.averias_total)]]); })
       .on('pointerleave', () => { tip.hidden = true; })
       .on('click', () => irCruce(mes, '', r.clave));
   });
@@ -613,7 +622,11 @@ function dibujarCruce() {
   const f = base.filter(r => (!di || r.distrito === di) && (!te || r.tecnico === te));
   const filas = sumar(f, r => r.distrito + '|' + r.tecnico).filter(r => r.inst_total || r.averias_total).sort((a, b) => b.inst_total - a.inst_total || b.averias_total - a.averias_total);
   filas.forEach(r => { [r.distrito, r.tecnico] = r.clave.split('|'); });
-  tabla(document.getElementById('tCruce'), [['Distrito', r => r.distrito], ['Técnico', r => r.tecnico], ...COLS_INST, ...COLS_AV], filas, filas.length > 1 ? completar(sumar(f, () => 'T')[0]) : null);
+  const filtroT = r => (mes === 'TOTAL' || r.mes === mes) && (!di || r.distrito === di) && (!te || r.tecnico === te);
+  const tDT = tiempos(filtroT, r => r.distrito + '|' + r.tecnico);
+  filas.forEach(r => { r.t_prom = tiempoDe(tDT, r.clave).prom; });
+  const totC = filas.length > 1 ? Object.assign(completar(sumar(f, () => 'T')[0]), { t_prom: tiempoDe(tiempos(filtroT), 'T').prom }) : null;
+  tabla(document.getElementById('tCruce'), [['Distrito', r => r.distrito], ['Técnico', r => r.tecnico], ...COLS_INST, ['Tiempo prom. inst.', r => fT(r.t_prom)], ...COLS_AV], filas, totC);
   const t = document.getElementById('tCruce'); t.querySelectorAll('td:nth-child(2)').forEach(td => td.classList.add('sec')); t.querySelectorAll('th:nth-child(2)').forEach(th => th.style.textAlign = 'left');
 }
 function irCruce(mes, distrito, tecnico) {
